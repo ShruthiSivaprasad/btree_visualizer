@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Moon, Sun, Github } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { BTree } from './utils/btree';
 import { TreeVisualizer } from './components/TreeVisualizer';
 import { ControlPanel } from './components/ControlPanel';

@@ -30,7 +30,7 @@ export class BTree {
     return JSON.parse(JSON.stringify(node));
   }
 
-  private addOperation(
+  public addOperation(
     type: OperationStep['type'],
     description: string,
     highlightedNodes: string[] = [],

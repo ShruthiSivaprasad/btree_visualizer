@@ -83,7 +83,6 @@ export const TreeVisualizer: React.FC<TreeVisualizerProps> = ({
 
   const viewBoxWidth = bounds.maxX - bounds.minX;
   const viewBoxHeight = bounds.maxY - bounds.minY;
-  const svgHeight = Math.max(500, viewBoxHeight);
 
   return (
     <div className="w-full h-full flex items-center justify-center">
