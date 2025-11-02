@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B-Tree Visualizer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            text-align: center;
+        }
+        .controls {
+            margin: 20px 0;
+        }
+        input, button {
+            padding: 8px 15px;
+            margin: 0 5px;
+            font-size: 16px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        #tree-container {
+            width: 100%;
+            overflow: auto;
+            margin-top: 20px;
+        }
+        .node circle {
+            fill: #fff;
+            stroke: steelblue;
+            stroke-width: 2px;
+        }
+        .node text {
+            font: 12px sans-serif;
+        }
+        .link {
+            fill: none;
+            stroke: #ccc;
+            stroke-width: 1.5px;
+        }
+        .node {
+            cursor: pointer;
+        }
+        .node circle {
+            fill: #fff;
+            stroke: steelblue;
+            stroke-width: 2px;
+        }
+        .node text {
+            font: 12px sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <h1>B-Tree Visualizer</h1>
+    <div class="controls">
+        <input type="number" id="keyInput" placeholder="Enter a number">
+        <button onclick="insertKey()">Insert</button>
+        <button onclick="clearTree()">Clear</button>
+    </div>
+    <div id="tree-container">
+        <svg id="tree" width="100%" height="500"></svg>
+    </div>
+
+    <script>
+        const margin = {top: 20, right: 20, bottom: 20, left: 20};
+        const width = document.getElementById('tree-container').offsetWidth - margin.left - margin.right;
+        let height = 500 - margin.top - margin.bottom;
+        
+        const svg = d3.select("#tree")
+            .attr("width", width + margin.left + margin.right)
+            .attr("height", height + margin.top + margin.bottom)
+            .append("g")
+            .attr("transform", `translate(${margin.left},${margin.top})`);
+
+        let treeData = {id: 'root', name: 'Empty Tree', children: []};
+        let i = 0;
+        const duration = 750;
+        let root;
+
+        function update(source) {
+            // Compute the new tree layout
+            const treeLayout = d3.tree().size([width, height]);
+            
+            // Assigns the x and y position for the nodes
+            const treeData = d3.hierarchy(source);
+            const treeNodes = treeLayout(treeData);
+
+            // Compute the new height
+            let newHeight = Math.max(500, treeNodes.descendants().length * 50);
+            height = newHeight - margin.top - margin.bottom;
+            
+            // Update the svg dimensions
+            d3.select("#tree").attr("height", height + margin.top + margin.bottom);
+            
+            // Recompute the tree layout with the new height
+            const updatedTreeLayout = d3.tree().size([width, height]);
+            const updatedTreeNodes = updatedTreeLayout(treeData);
+
+            // Update the nodes
+            const nodes = updatedTreeNodes.descendants();
+            const links = updatedTreeNodes.links();
+
+            // Normalize for fixed-depth
+            nodes.forEach(d => d.y = d.depth * 100);
+
+            // Update the links
+            const link = svg.selectAll('.link')
+                .data(links, d => d.target.data.id);
+
+            // Enter any new links at the parent's previous position
+            const linkEnter = link.enter().insert('path', 'g')
+                .attr("class", "link")
+                .attr('d', d => {
+                    const o = {x: source.x0 || source.x, y: source.y0 || source.y};
+                    return diagonal(o, o);
+                });
+
+            // Transition links to their new position
+            link.merge(linkEnter)
+                .transition()
+                .duration(duration)
+                .attr('d', d => diagonal(d, d));
+
+            // Remove any exiting links
+            link.exit().remove();
+
+            // Update the nodes
+            const node = svg.selectAll('.node')
+                .data(nodes, d => d.data.id || (d.id = ++i));
+
+            // Enter any new nodes at the parent's previous position
+            const nodeEnter = node.enter().append('g')
+                .attr('class', 'node')
+                .attr("transform", d => `translate(${source.x0 || 0},${source.y0 || 0})`)
+                .on('click', (event, d) => {
+                    // Toggle children on click
+                    if (d.children) {
+                        d._children = d.children;
+                        d.children = null;
+                    } else {
+                        d.children = d._children;
+                        d._children = null;
+                    }
+                    update(d);
+                });
+
+            // Add circle for the nodes
+            nodeEnter.append('circle')
+                .attr('r', 20)
+                .style("fill", d => d._children ? "lightsteelblue" : "#fff");
+
+            // Add labels for the nodes
+            nodeEnter.append('text')
+                .attr('dy', '.35em')
+                .attr('text-anchor', 'middle')
+                .text(d => d.data.keys ? d.data.keys.join(',') : d.data.name);
+
+            // Update the node position and transition
+            const nodeUpdate = nodeEnter.merge(node);
+            
+            nodeUpdate.transition()
+                .duration(duration)
+                .attr('transform', d => `translate(${d.x},${d.y})`);
+
+            // Update the node attributes and style
+            nodeUpdate.select('circle')
+                .attr('r', 20)
+                .style('fill', d => d._children ? 'lightsteelblue' : '#fff')
+                .style('stroke', 'steelblue')
+                .style('stroke-width', '2px');
+
+            // Remove any exiting nodes
+            const nodeExit = node.exit().remove();
+
+            // Store the old positions for transition
+            nodes.forEach(d => {
+                d.x0 = d.x;
+                d.y0 = d.y;
+            });
+        }
+
+        // Creates a curved (diagonal) path from parent to the child nodes
+        function diagonal(s, d) {
+            return `M ${s.x} ${s.y}
+                    C ${(s.x + d.x) / 2} ${s.y},
+                      ${(s.x + d.x) / 2} ${d.y},
+                      ${d.x} ${d.y}`;
+        }
+
+        function processNode(node) {
+            const result = {
+                id: node.id || Math.random().toString(36).substr(2, 9),
+                name: node.keys ? node.keys.join(',') : 'Node',
+                keys: node.keys || [],
+                children: []
+            };
+            
+            if (node.children && node.children.length > 0) {
+                result.children = node.children.map(processNode);
+            }
+            
+            return result;
+        }
+
+        function updateTree() {
+            fetch('/tree')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.id) {
+                        const processedData = processNode(data);
+                        treeData = processedData;
+                        update(processedData);
+                    } else {
+                        // Handle empty tree
+                        treeData = {id: 'root', name: 'Empty Tree', children: []};
+                        update(treeData);
+                    }
+                })
+                .catch(error => console.error('Error fetching tree data:', error));
+        }
+
+        function insertKey() {
+            const keyInput = document.getElementById('keyInput');
+            const key = keyInput.value.trim();
+            
+            if (key === '') {
+                alert('Please enter a number');
+                return;
+            }
+            
+            if (!/^\d+$/.test(key)) {
+                alert('Please enter a valid number');
+                return;
+            }
+            
+            fetch('/insert', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({key: parseInt(key, 10)})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    updateTree();
+                    keyInput.value = '';
+                }
+            })
+            .catch(error => console.error('Error inserting key:', error));
+        }
+
+        function clearTree() {
+            fetch('/clear', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        updateTree();
+                    }
+                })
+                .catch(error => console.error('Error clearing tree:', error));
+        }
+
+        // Add event listener for Enter key
+        document.getElementById('keyInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                insertKey();
+            }
+        });
+
+        // Initial tree rendering
+        updateTree();
+    </script>
+</body>
+</html>
